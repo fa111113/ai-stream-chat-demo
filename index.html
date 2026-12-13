@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>本地流式 AI 聊天</title>
+<style>
+* { box-sizing: border-box; }
+body { margin:0; background:#f3f4f6; font-family:"Microsoft YaHei",sans-serif; }
+.app { width:min(900px,95vw); height:95vh; margin:2.5vh auto; background:#fff; border-radius:14px; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 8px 30px rgba(0,0,0,.12); }
+header { padding:18px 22px; background:#111827; color:#fff; }
+header h1 { margin:0; font-size:20px; }
+header p { margin:5px 0 0; font-size:13px; color:#cbd5e1; }
+#chatBox { flex:1; padding:22px; overflow-y:auto; }
+.message { max-width:78%; padding:12px 15px; margin-bottom:14px; border-radius:12px; line-height:1.7; white-space:pre-wrap; }
+.user { margin-left:auto; background:#2563eb; color:#fff; }
+.ai { background:#e5e7eb; color:#111827; }
+.system { width:fit-content; margin:0 auto 14px; padding:6px 12px; border-radius:999px; background:#fef3c7; color:#92400e; font-size:13px; }
+.input-area { display:flex; gap:10px; padding:16px 22px; border-top:1px solid #e5e7eb; }
+#inputText { flex:1; padding:12px 14px; border:1px solid #d1d5db; border-radius:10px; outline:none; font-size:15px; }
+#inputText:focus { border-color:#2563eb; }
+button { padding:12px 20px; border:none; border-radius:10px; background:#2563eb; color:#fff; font-size:15px; cursor:pointer; }
+button:disabled { background:#9ca3af; cursor:not-allowed; }
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+<h1>本地流式 AI 聊天</h1>
+<p>WebSocket 实时通信 · 逐字输出 · 无需 API 密钥</p>
+</header>
+<div id="chatBox"><div class="system">已打开页面，请输入一句话测试</div></div>
+<div class="input-area">
+<input id="inputText" placeholder="输入消息，按回车发送" autocomplete="off">
+<button id="sendBtn">发送</button>
+</div>
+</div>
+<script>
+const chatBox = document.getElementById("chatBox");
+const inputText = document.getElementById("inputText");
+const sendBtn = document.getElementById("sendBtn");
+let ws = null;
+let currentAiDiv = null;
+
+function addMessage(role, text) {
+  const div = document.createElement("div");
+  div.className = "message " + role;
+  div.textContent = text;
+  chatBox.appendChild(div);
+  chatBox.scrollTop = chatBox.scrollHeight;
+  return div;
+}
+function setSendingState(sending) {
+  sendBtn.disabled = sending;
+  inputText.disabled = sending;
+}
+function connect() {
+  ws = new WebSocket("ws://127.0.0.1:8765");
+  ws.onopen = function() {
+    const tip = document.createElement("div");
+    tip.className = "system";
+    tip.textContent = "后端连接成功";
+    chatBox.appendChild(tip);
+  };
+  ws.onmessage = function(event) {
+    const data = JSON.parse(event.data);
+    if(data.type === "chunk"){
+      if(!currentAiDiv) currentAiDiv = addMessage("ai","");
+      currentAiDiv.textContent += data.text;
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+    if(data.type === "done"){
+      currentAiDiv = null;
+      setSendingState(false);
+      inputText.focus();
+    }
+  };
+  ws.onclose = function(){
+    const tip = document.createElement("div");
+    tip.className = "system";
+    tip.textContent = "连接已断开，请确认server.py正在运行";
+    chatBox.appendChild(tip);
+    setSendingState(false);
+  };
+}
+function sendMessage(){
+  const text = inputText.value.trim();
+  if(!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+  addMessage("user", text);
+  inputText.value = "";
+  setSendingState(true);
+  ws.send(JSON.stringify({text:text}));
+}
+sendBtn.onclick = sendMessage;
+inputText.addEventListener("keydown",function(e){if(e.key==="Enter") sendMessage();});
+connect();
+</script>
+</body>
+</html>
